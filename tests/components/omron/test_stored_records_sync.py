@@ -225,6 +225,7 @@ def test_profile_without_the_field_does_nothing():
 
 
 OPTED_IN = {
+    "HEM-7600T",
     "HEM-7361T",
     "HEM-7342T",
     "HEM-7155T",
@@ -261,6 +262,12 @@ def test_only_the_listed_blood_pressure_profiles_opt_in():
     for model in opted:
         config = CANONICAL_DEVICE_PROFILES[model]
         layout = config.index_pointer_layout
+        if model == "HEM-7600T":
+            assert config.is_blood_pressure
+            assert config.per_user_records_count == [100]
+            assert config.record_byte_size == 14
+            assert config.user_start_addresses == [0x02AC]
+            continue
         if model in RECORD_ID_SEQUENCE:
             assert config.is_blood_pressure == (model != "HBF-222T")
             assert [user.get("sequence_source") for user in layout["users"]] == [
