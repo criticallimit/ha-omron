@@ -11,7 +11,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 from collections import defaultdict
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from statistics import mean
 import logging
 from typing import TYPE_CHECKING, Any
@@ -160,10 +160,8 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
         # Re-import complete hourly groups rather than adding duplicate rows.
         # The oldest hour may become incomplete as the cuff ring wraps.
         if current != previous:
-            _publish_evolv_statistics(
-                hass, entry, events, skip_oldest=bool(previous) and len(events) >= 100
-            )
             await store.async_save({"seen": sorted(current)})
+        await _async_import_evolv_entity_statistics(hass, entry, events)
         return
     for event in events:
         hass.bus.async_fire(
@@ -263,3 +261,111 @@ def _publish_evolv_statistics(
                 },
                 rows,
             )
+
+
+async def _async_import_evolv_entity_statistics(
+    hass: HomeAssistant, entry: OmronConfigEntry, events: list[dict[str, Any]]
+) -> None:
+    """Fill missing completed hours of the existing sensor statistics."""
+    if "recorder" not in hass.config.components:
+        return
+    from homeassistant.components.recorder import get_instance
+    from homeassistant.components.recorder.models import StatisticMeanType
+    from homeassistant.components.recorder.statistics import (
+        async_import_statistics,
+        get_metadata,
+        statistics_during_period,
+    )
+    from homeassistant.helpers import entity_registry as er
+
+    registry = er.async_get(hass)
+    entities = er.async_entries_for_config_entry(registry, entry.entry_id)
+    address = entry.runtime_data.address.replace(":", "").lower()
+    cutoff = datetime.now(timezone.utc).replace(
+        minute=0, second=0, microsecond=0
+    ) - timedelta(hours=1)
+    recorder = get_instance(hass)
+    for field, key, legacy, unit, unit_class in (
+        ("sys", "blood_pressure_systolic", "systolic", "mmHg", "pressure"),
+        ("dia", "blood_pressure_diastolic", "diastolic", "mmHg", "pressure"),
+        ("bpm", "heart_rate", "pulse", "bpm", None),
+    ):
+        matches = [
+            entity
+            for entity in entities
+            if entity.domain == "sensor"
+            and entity.platform == DOMAIN
+            and entity.unique_id.endswith("_" + key)
+            and entity.disabled_by is None
+        ]
+        if len(matches) != 1:
+            continue
+        entity_id = matches[0].entity_id
+        old_id = f"{DOMAIN}:{address}_{legacy}"
+        try:
+            stored = await recorder.async_add_executor_job(
+                statistics_during_period,
+                hass,
+                datetime(2000, 1, 1, tzinfo=timezone.utc),
+                cutoff,
+                {entity_id, old_id},
+                "hour",
+                None,
+                {"mean", "min", "max"},
+            )
+            metadata = await recorder.async_add_executor_job(
+                lambda: get_metadata(hass, statistic_ids={entity_id})
+            )
+            existing = {row["start"] for row in stored.get(entity_id, [])}
+            candidates = {}
+            for row in stored.get(old_id, []):
+                if all(row.get(k) is not None for k in ("mean", "min", "max")):
+                    candidates[row["start"]] = {
+                        k: row[k] for k in ("mean", "min", "max")
+                    }
+            groups = defaultdict(list)
+            for event in events:
+                try:
+                    stamp = datetime.fromisoformat(event["measured_at"])
+                    if stamp.utcoffset() is None:
+                        continue
+                    hour = stamp.astimezone(timezone.utc).replace(
+                        minute=0, second=0, microsecond=0
+                    )
+                except (ValueError, TypeError, KeyError):
+                    continue
+                value = event.get(field)
+                if hour < cutoff and isinstance(value, (int, float)):
+                    groups[hour.timestamp()].append(value)
+            for stamp, values in groups.items():
+                candidates.setdefault(
+                    stamp,
+                    {"mean": mean(values), "min": min(values), "max": max(values)},
+                )
+            rows = [
+                {"start": datetime.fromtimestamp(stamp, timezone.utc), **values}
+                for stamp, values in sorted(candidates.items())
+                if stamp not in existing and stamp < cutoff.timestamp()
+            ]
+            if not rows:
+                continue
+            meta = metadata.get(entity_id)
+            if meta is not None:
+                target = dict(meta[1])
+                if target.get("unit_of_measurement") != unit:
+                    continue
+                if target.get("source") != "recorder":
+                    continue
+            else:
+                target = {
+                    "source": "recorder",
+                    "statistic_id": entity_id,
+                    "name": None,
+                    "unit_of_measurement": unit,
+                    "unit_class": unit_class,
+                    "mean_type": StatisticMeanType.ARITHMETIC,
+                    "has_sum": False,
+                }
+            async_import_statistics(hass, target, rows)
+        except Exception:
+            _LOGGER.exception("EVOLV historical import failed for %s", entity_id)

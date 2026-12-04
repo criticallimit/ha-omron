@@ -165,3 +165,5 @@ and retention settings. Event recording time is the time of import, not the
 original measurement time. Live sensor states are not replayed or backdated.
 Only fingerprints of the current memory contents are retained for
 deduplication; no separate measurement archive is maintained.
+
+From 4.9.4, missing completed hourly statistics are imported under existing sensor entity IDs, including legacy external statistics. Existing hours are preserved; ordinary state history is not backdated.
