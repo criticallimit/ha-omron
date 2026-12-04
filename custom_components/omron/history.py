@@ -12,7 +12,9 @@ import asyncio
 import logging
 from typing import TYPE_CHECKING, Any
 
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse, callback
+from homeassistant.exceptions import HomeAssistantError
+import voluptuous as vol
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH
 from homeassistant.helpers.storage import Store
@@ -130,9 +132,7 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
     archive = {}
     if pending.get("full_memory_scan"):
         # Separate from the cursor store: disabling sync must not erase the archive.
-        archive_store = Store(
-            hass, STORE_VERSION, f"{DOMAIN}.archive_{entry.entry_id}"
-        )
+        archive_store = _archive_store(hass, entry.entry_id)
         stored = await archive_store.async_load()
         if isinstance(stored, dict):
             archive = stored
@@ -178,3 +178,35 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
             len(events),
             entry.entry_id,
         )
+
+
+def _archive_store(hass: HomeAssistant, entry_id: str) -> Store[dict[str, Any]]:
+    """Return the private, local measurement archive."""
+    return Store(hass, STORE_VERSION, f"{DOMAIN}.archive_{entry_id}")
+
+
+async def async_remove_archive(hass: HomeAssistant, entry_id: str) -> None:
+    """Remove archived health data when the configuration entry is removed."""
+    await _archive_store(hass, entry_id).async_remove()
+
+
+@callback
+def async_register_archive_service(hass: HomeAssistant) -> None:
+    """Expose the archive as a read-only action with a response."""
+    async def get_measurement_archive(call: ServiceCall) -> dict[str, Any]:
+        entry_id = call.data["config_entry_id"]
+        entry = hass.config_entries.async_get_entry(entry_id)
+        if entry is None or entry.domain != DOMAIN:
+            raise HomeAssistantError("Unknown Omron configuration entry")
+        stored = await _archive_store(hass, entry_id).async_load()
+        records = list(stored.values()) if isinstance(stored, dict) else []
+        records.sort(key=lambda event: event.get("measured_at") or "")
+        return {"count": len(records), "measurements": records}
+
+    hass.services.async_register(
+        DOMAIN,
+        "get_measurement_archive",
+        get_measurement_archive,
+        schema=vol.Schema({vol.Required("config_entry_id"): str}),
+        supports_response=SupportsResponse.ONLY,
+    )

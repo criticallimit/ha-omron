@@ -1,0 +1,11 @@
+get_measurement_archive:
+  name: Get measurement archive
+  description: Return the local EVOLV measurement archive with original measurement times.
+  fields:
+    config_entry_id:
+      name: Configuration entry
+      description: Omron configuration entry ID.
+      required: true
+      selector:
+        config_entry:
+          integration: omron

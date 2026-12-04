@@ -153,3 +153,18 @@ The sensors keep their last values across restarts. A measurement that cannot be
 - For a monitor, the device's own sensors may show a reading that was just taken live over Bluetooth while the user's sensors show the record the monitor stored; the two can differ for a moment or by a reading. Only the stored record is assigned.
 - Assignment is not undone: a measurement given to the wrong user (or left unassigned) is not moved later, and there is no way to pick the current user. The home-presence of people is not used.
 - Removing a user removes their sensors and what was learned about them; their earlier states stay in the Home Assistant history. Removing the last user forgets where the device stood, so adding a user again starts as described above.
+
+
+### EVOLV full-memory archive (HA-Omron fork)
+
+For HEM-7600T profiles, enabling stored-measurement synchronization scans the
+100-slot memory and archives valid records locally, deduplicated by device
+timestamp, user and vital values. Archived readings do not overwrite live
+sensor states. The first successful scan imports existing records; later
+scans add new ones. Disabling synchronization preserves the archive; removing
+the configuration entry deletes it.
+
+Use the read-only action `omron.get_measurement_archive` with
+`config_entry_id` and a response variable to retrieve the count and records
+in original timestamp order. No recorder backfill is performed. Real-device
+validation is still required.
