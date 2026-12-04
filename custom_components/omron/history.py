@@ -125,7 +125,28 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
         return
     device_data.pending_history = None
     device = async_entry_device(hass, entry)
-    for event in pending["events"]:
+    events = pending["events"]
+    archive_store = None
+    archive = {}
+    if pending.get("full_memory_scan"):
+        # Separate from the cursor store: disabling sync must not erase the archive.
+        archive_store = Store(
+            hass, STORE_VERSION, f"{DOMAIN}.archive_{entry.entry_id}"
+        )
+        stored = await archive_store.async_load()
+        if isinstance(stored, dict):
+            archive = stored
+        fresh = []
+        for event in events:
+            key = "|".join(
+                str(event.get(field))
+                for field in ("user", "device_time", "sys", "dia", "bpm")
+            )
+            if key not in archive:
+                archive[key] = event
+                fresh.append(event)
+        events = fresh
+    for event in events:
         hass.bus.async_fire(
             EVENT_MEASUREMENT,
             {
@@ -134,6 +155,8 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
                 **event,
             },
         )
+    if archive_store is not None and events:
+        await archive_store.async_save(archive)
     # After the events, so a crash in between replays them (at least once)
     # instead of dropping them.
     last_seq = {**(device_data.history_last_seq or {}), **pending["next_seq"]}
@@ -149,9 +172,9 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
         )
     device_data.history_last_seq = last_seq
     device_data.history_shown = shown
-    if pending["events"]:
+    if events:
         _LOGGER.debug(
             "Published %d stored measurement(s) for %s",
-            len(pending["events"]),
+            len(events),
             entry.entry_id,
         )

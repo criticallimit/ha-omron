@@ -491,7 +491,9 @@ class DeviceConfig:
 
     @property
     def supports_stored_record_sync(self) -> bool:
-        """Whether the index layout carries a per-user record counter."""
+        """Whether stored records can be synchronized reliably."""
+        if self.model == "HEM-7600T":
+            return True
         users = (self.index_pointer_layout or {}).get("users", [])
         return any(
             u.get("latest_sequence_offset") is not None

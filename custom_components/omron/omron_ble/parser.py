@@ -953,6 +953,30 @@ class OmronBluetoothDeviceData(BluetoothData):
         # findings replace the failed attempt's instead of adding to them.
         self.pending_history = None
         self.history_updates = []
+        if self._device_config.model == "HEM-7600T":
+            try:
+                with trace.timed("history"):
+                    records = await self._driver.get_all_records(session)
+            except Exception as exc:
+                trace.forgive("history")
+                trace.note(history_error=str(exc) or type(exc).__name__)
+                _LOGGER.debug("EVOLV stored-record scan failed: %s", exc)
+                return
+            events = [
+                self._history_event(user, record)
+                for user, user_records in enumerate(records, 1)
+                for record in user_records
+            ]
+            events.sort(key=lambda event: event["measured_at"] or "")
+            self.pending_history = {
+                "next_seq": {},
+                "shown": {},
+                "events": events,
+                "rebased": {},
+                "full_memory_scan": True,
+            }
+            trace.note(history_reads=len(events))
+            return
         try:
             with trace.timed("history"):
                 found = await self._driver.get_records_since(
