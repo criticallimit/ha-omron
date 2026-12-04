@@ -208,7 +208,9 @@ def _publish_evolv_statistics(
     if "recorder" not in hass.config.components:
         return
     from homeassistant.components.recorder.models import StatisticMeanType
-    from homeassistant.components.recorder.statistics import async_add_external_statistics
+    from homeassistant.components.recorder.statistics import (
+        async_add_external_statistics,
+    )
 
     groups = defaultdict(list)
     for event in events:
@@ -240,8 +242,12 @@ def _publish_evolv_statistics(
             ]
             if values:
                 rows.append(
-                    {"start": hour, "mean": mean(values),
-                     "min": min(values), "max": max(values)}
+                    {
+                        "start": hour,
+                        "mean": mean(values),
+                        "min": min(values),
+                        "max": max(values),
+                    }
                 )
         if rows:
             async_add_external_statistics(

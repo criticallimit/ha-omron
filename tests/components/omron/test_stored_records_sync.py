@@ -900,11 +900,16 @@ def test_evolv_full_memory_scan_keeps_live_states_unchanged():
 
 def test_evolv_sync_deduplicates_across_polls():
     event = {
-        "user": 1, "device_time": "2026-09-20T08:00:00",
-        "sys": 120, "dia": 80, "bpm": 65,
+        "user": 1,
+        "device_time": "2026-09-20T08:00:00",
+        "sys": 120,
+        "dia": 80,
+        "bpm": 65,
     }
     pending = {
-        "next_seq": {}, "shown": {}, "events": [event, event],
+        "next_seq": {},
+        "shown": {},
+        "events": [event, event],
         "full_memory_scan": True,
     }
     hass, entry, data = _entry_and_hass(pending, {})
@@ -924,4 +929,3 @@ def test_evolv_sync_deduplicates_across_polls():
         asyncio.run(history.async_publish_history(hass, entry))
     assert hass.bus.async_fire.call_count == 1
     store.async_save.assert_awaited_once()
-
