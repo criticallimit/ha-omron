@@ -969,3 +969,26 @@ def test_evolv_recorder_hourly_statistics():
                 "max": max(values),
             }
         ]
+
+
+def test_evolv_empty_scan_still_attempts_legacy_migration():
+    pending = {
+        "next_seq": {},
+        "shown": {},
+        "events": [],
+        "full_memory_scan": True,
+    }
+    hass, entry, _ = _entry_and_hass(pending, {})
+    store = MagicMock()
+    store.async_load = AsyncMock(return_value={"seen": ["old"]})
+    store.async_save = AsyncMock()
+    with (
+        patch.object(history, "_store", return_value=store),
+        patch.object(history.dr, "async_get"),
+        patch.object(
+            history, "_async_import_evolv_entity_statistics", new_callable=AsyncMock
+        ) as migrate,
+    ):
+        asyncio.run(history.async_publish_history(hass, entry))
+    migrate.assert_awaited_once_with(hass, entry, [])
+    store.async_save.assert_not_awaited()

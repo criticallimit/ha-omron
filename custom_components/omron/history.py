@@ -146,8 +146,6 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
             if fingerprint not in previous and fingerprint not in current:
                 fresh.append(event)
             current.add(fingerprint)
-        if not current:
-            return
         for event in fresh:
             hass.bus.async_fire(
                 EVENT_MEASUREMENT,
@@ -159,7 +157,7 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
             )
         # Re-import complete hourly groups rather than adding duplicate rows.
         # The oldest hour may become incomplete as the cuff ring wraps.
-        if current != previous:
+        if current and current != previous:
             await store.async_save({"seen": sorted(current)})
         await _async_import_evolv_entity_statistics(hass, entry, events)
         return
@@ -295,10 +293,16 @@ async def _async_import_evolv_entity_statistics(
             for entity in entities
             if entity.domain == "sensor"
             and entity.platform == DOMAIN
-            and entity.unique_id.endswith("_" + key)
+            and (
+                entity.unique_id.endswith("_" + key)
+                or entity.translation_key == key
+            )
             and entity.disabled_by is None
         ]
         if len(matches) != 1:
+            _LOGGER.warning(
+                "EVOLV history: expected one sensor for %s, found %d", key, len(matches)
+            )
             continue
         entity_id = matches[0].entity_id
         old_id = f"{DOMAIN}:{address}_{legacy}"
@@ -347,14 +351,28 @@ async def _async_import_evolv_entity_statistics(
                 for stamp, values in sorted(candidates.items())
                 if stamp not in existing and stamp < cutoff.timestamp()
             ]
+            _LOGGER.info(
+                "EVOLV history: %s has %d existing hours, %d missing hours",
+                entity_id,
+                len(existing),
+                len(rows),
+            )
             if not rows:
                 continue
             meta = metadata.get(entity_id)
             if meta is not None:
                 target = dict(meta[1])
                 if target.get("unit_of_measurement") != unit:
+                    _LOGGER.warning(
+                        "EVOLV history: unit mismatch for %s: %s",
+                        entity_id,
+                        target.get("unit_of_measurement"),
+                    )
                     continue
                 if target.get("source") != "recorder":
+                    _LOGGER.warning(
+                        "EVOLV history: unexpected source for %s", entity_id
+                    )
                     continue
             else:
                 target = {
@@ -367,5 +385,6 @@ async def _async_import_evolv_entity_statistics(
                     "has_sum": False,
                 }
             async_import_statistics(hass, target, rows)
+            _LOGGER.info("EVOLV history: queued %d hours for %s", len(rows), entity_id)
         except Exception:
             _LOGGER.exception("EVOLV historical import failed for %s", entity_id)
