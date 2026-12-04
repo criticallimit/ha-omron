@@ -936,3 +936,35 @@ def test_evolv_sync_deduplicates_across_polls():
         asyncio.run(history.async_publish_history(hass, entry))
     assert hass.bus.async_fire.call_count == 1
     store.async_save.assert_awaited_once()
+
+
+def test_evolv_recorder_hourly_statistics():
+    hass, entry, _ = _entry_and_hass(None, {})
+    hass.config.components = {"recorder"}
+    events = [
+        {"measured_at": "2026-09-20T08:03:00+02:00", "sys": 120, "dia": 80, "bpm": 60},
+        {"measured_at": "2026-09-20T08:40:00+02:00", "sys": 130, "dia": 90, "bpm": 70},
+    ]
+    with patch(
+        "homeassistant.components.recorder.statistics.async_add_external_statistics"
+    ) as add:
+        history._publish_evolv_statistics(hass, entry, events, skip_oldest=False)
+    assert add.call_count == 3
+    expected_hour = dt.datetime(2026, 9, 20, 6, tzinfo=dt.timezone.utc)
+    for call, name, values in zip(
+        add.call_args_list,
+        ("systolic", "diastolic", "pulse"),
+        ((120, 130), (80, 90), (60, 70)),
+        strict=True,
+    ):
+        _, metadata, rows = call.args
+        assert metadata["statistic_id"].endswith("_" + name)
+        assert metadata["source"] == "omron"
+        assert rows == [
+            {
+                "start": expected_hour,
+                "mean": sum(values) / 2,
+                "min": min(values),
+                "max": max(values),
+            }
+        ]
