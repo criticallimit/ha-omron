@@ -1,6 +1,4 @@
 {
-  "name": "Omron",
-  "homeassistant": "2025.12.0",
-  "zip_release": true,
-  "filename": "omron.zip"
+  "name": "HA-Omron",
+  "homeassistant": "2025.12.0"
 }
