@@ -293,10 +293,7 @@ async def _async_import_evolv_entity_statistics(
             for entity in entities
             if entity.domain == "sensor"
             and entity.platform == DOMAIN
-            and (
-                entity.unique_id.endswith("_" + key)
-                or entity.translation_key == key
-            )
+            and (entity.unique_id.endswith("_" + key) or entity.translation_key == key)
             and entity.disabled_by is None
         ]
         if len(matches) != 1:
