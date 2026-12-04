@@ -155,16 +155,13 @@ The sensors keep their last values across restarts. A measurement that cannot be
 - Removing a user removes their sensors and what was learned about them; their earlier states stay in the Home Assistant history. Removing the last user forgets where the device stood, so adding a user again starts as described above.
 
 
-### EVOLV full-memory archive (HA-Omron fork)
+### EVOLV stored measurements (HA-Omron fork)
 
-For HEM-7600T profiles, enabling stored-measurement synchronization scans the
-100-slot memory and archives valid records locally, deduplicated by device
-timestamp, user and vital values. Archived readings do not overwrite live
-sensor states. The first successful scan imports existing records; later
-scans add new ones. Disabling synchronization preserves the archive; removing
-the configuration entry deletes it.
-
-Use the read-only action `omron.get_measurement_archive` with
-`config_entry_id` and a response variable to retrieve the count and records
-in original timestamp order. No recorder backfill is performed. Real-device
-validation is still required.
+Enabling stored-measurement synchronization on the HEM-7600T profile scans
+the 100-slot memory. Each newly discovered valid measurement is emitted as
+an `omron_measurement` event with its original timestamp in the payload.
+Home Assistant's Recorder can retain those events according to its filters
+and retention settings. Event recording time is the time of import, not the
+original measurement time. Live sensor states are not replayed or backdated.
+Only fingerprints of the current memory contents are retained for
+deduplication; no separate measurement archive is maintained.

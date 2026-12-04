@@ -54,8 +54,6 @@ from .history import (
     async_publish_history,
     async_push_history_updates,
     async_remove_history,
-    async_remove_archive,
-    async_register_archive_service,
 )
 from .users import (
     async_assign_measurements,
@@ -704,12 +702,6 @@ async def async_poll_data(hass: HomeAssistant, entry: OmronConfigEntry) -> Senso
                 pass
 
 
-async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:
-    """Register the read-only archive action."""
-    async_register_archive_service(hass)
-    return True
-
-
 async def async_setup_entry(hass: HomeAssistant, entry: OmronConfigEntry) -> bool:
     """Set up Omron Bluetooth from a config entry."""
     # Domain dict is only the config-flow handoff buckets. Do not replace it:
@@ -895,7 +887,6 @@ async def update_listener(hass: HomeAssistant, entry: OmronConfigEntry) -> None:
 async def async_remove_entry(hass: HomeAssistant, entry: OmronConfigEntry) -> None:
     """Drop the stored-record sync position with the entry."""
     await async_remove_history(hass, entry.entry_id)
-    await async_remove_archive(hass, entry.entry_id)
     await async_remove_users(hass, entry.entry_id)
     address = entry.unique_id
     if address:

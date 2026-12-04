@@ -898,7 +898,7 @@ def test_evolv_full_memory_scan_keeps_live_states_unchanged():
     assert data.history_updates == []
 
 
-def test_evolv_archive_deduplicates_across_polls():
+def test_evolv_sync_deduplicates_across_polls():
     event = {
         "user": 1, "device_time": "2026-09-20T08:00:00",
         "sys": 120, "dia": 80, "bpm": 65,
@@ -912,37 +912,16 @@ def test_evolv_archive_deduplicates_across_polls():
     store.async_load = AsyncMock(return_value=None)
     store.async_save = AsyncMock()
     with (
-        patch.object(history, "Store", return_value=store),
+        patch.object(history, "_store", return_value=store),
         patch.object(history.dr, "async_get"),
     ):
         asyncio.run(history.async_publish_history(hass, entry))
-        archive = store.async_save.call_args.args[0]
-        assert len(archive) == 1
-        store.async_load.return_value = archive
+        saved = store.async_save.call_args.args[0]
+        assert len(saved["seen"]) == 1
+        assert len(saved["seen"][0]) == 64
+        store.async_load.return_value = saved
         data.pending_history = pending
         asyncio.run(history.async_publish_history(hass, entry))
     assert hass.bus.async_fire.call_count == 1
     store.async_save.assert_awaited_once()
 
-
-def test_evolv_archive_action_returns_original_time_order():
-    hass = MagicMock()
-    hass.config_entries.async_get_entry.return_value = SimpleNamespace(domain="omron")
-    history.async_register_archive_service(hass)
-    handler = hass.services.async_register.call_args.args[2]
-    store = MagicMock()
-    older = {"measured_at": "2026-09-19T08:00:00+02:00", "sys": 118}
-    newer = {"measured_at": "2026-09-20T08:00:00+02:00", "sys": 120}
-    store.async_load = AsyncMock(return_value={"new": newer, "old": older})
-    with patch.object(history, "_archive_store", return_value=store):
-        result = asyncio.run(handler(SimpleNamespace(data={"config_entry_id": "e1"})))
-    assert result == {"count": 2, "measurements": [older, newer]}
-
-
-def test_evolv_archive_action_rejects_other_integrations():
-    hass = MagicMock()
-    hass.config_entries.async_get_entry.return_value = SimpleNamespace(domain="other")
-    history.async_register_archive_service(hass)
-    handler = hass.services.async_register.call_args.args[2]
-    with pytest.raises(history.HomeAssistantError):
-        asyncio.run(handler(SimpleNamespace(data={"config_entry_id": "e1"})))
