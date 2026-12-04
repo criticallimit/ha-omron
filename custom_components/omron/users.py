@@ -450,7 +450,11 @@ async def async_assign_measurements(
         # hand out nothing.
         return
     pending = device_data.pending_history
-    sync_on = device_data.history_last_seq is not None
+    # EVOLV archive events have no reliable sequence or person assignment.
+    # Preserve the ordinary latest-measurement assignment path for this cuff.
+    sync_on = device_data.history_last_seq is not None and not (
+        pending is not None and pending.get("full_memory_scan")
+    )
     before = users.as_dict()
     is_scale = runtime.is_scale
 

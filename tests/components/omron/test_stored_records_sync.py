@@ -878,3 +878,48 @@ def test_unload_waits_for_a_poll_that_is_saving_the_position(monkeypatch):
         assert await unload is True
 
     asyncio.run(scenario())
+
+
+def test_evolv_full_memory_scan_keeps_live_states_unchanged():
+    from custom_components.omron.omron_ble import OmronBluetoothDeviceData
+
+    data = OmronBluetoothDeviceData(device_model="HEM-7600T")
+    assert get_device_config("HEM-7600T").supports_stored_record_sync
+    data.history_last_seq = {}
+    records = [
+        {"datetime": NOW, "sys": 120, "dia": 80, "bpm": 65},
+        {"datetime": NOW - dt.timedelta(days=1), "sys": 118, "dia": 78, "bpm": 60},
+    ]
+    data._driver.get_all_records = AsyncMock(return_value=[records])
+    trace = MagicMock()
+    asyncio.run(data._collect_stored_history(MagicMock(), trace))
+    assert data.pending_history["full_memory_scan"]
+    assert [event["sys"] for event in data.pending_history["events"]] == [118, 120]
+    assert data.history_updates == []
+
+
+def test_evolv_archive_deduplicates_across_polls():
+    event = {
+        "user": 1, "device_time": "2026-09-20T08:00:00",
+        "sys": 120, "dia": 80, "bpm": 65,
+    }
+    pending = {
+        "next_seq": {}, "shown": {}, "events": [event, event],
+        "full_memory_scan": True,
+    }
+    hass, entry, data = _entry_and_hass(pending, {})
+    store = MagicMock()
+    store.async_load = AsyncMock(return_value=None)
+    store.async_save = AsyncMock()
+    with (
+        patch.object(history, "Store", return_value=store),
+        patch.object(history.dr, "async_get"),
+    ):
+        asyncio.run(history.async_publish_history(hass, entry))
+        archive = store.async_save.call_args.args[0]
+        assert len(archive) == 1
+        store.async_load.return_value = archive
+        data.pending_history = pending
+        asyncio.run(history.async_publish_history(hass, entry))
+    assert hass.bus.async_fire.call_count == 1
+    store.async_save.assert_awaited_once()
