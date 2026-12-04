@@ -1,36 +1,62 @@
 name: Release
 'on':
-  release:
-    types: [published]
+  workflow_run:
+    workflows: [Tests]
+    types: [completed]
+    branches: [master]
 permissions:
   contents: read
 concurrency:
-  group: release-${{ github.event.release.tag_name }}
+  group: auto-release
   cancel-in-progress: false
 jobs:
   release:
-    name: Attach HACS ZIP
+    if: >-
+      github.repository == 'criticallimit/ha-omron' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'master' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
       contents: write
     steps:
-    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-      with:
-        ref: ${{ github.sha }}
-        persist-credentials: false
-        fetch-depth: 0
-    - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
-      with:
-        python-version: '3.13'
-    - id: archive
-      uses: eigger/hass-repo-standards/actions/release-zip@v1.3.3
-      with:
-        tag: ${{ github.event.release.tag_name }}
-    - name: Upload ZIP to the published release
-      env:
-        GH_TOKEN: ${{ github.token }}
-        GH_REPO: ${{ github.repository }}
-        RELEASE_TAG: ${{ github.event.release.tag_name }}
-        ARCHIVE_PATH: ${{ steps.archive.outputs.archive }}
-      run: gh release upload "$RELEASE_TAG" "$ARCHIVE_PATH" --repo "$GH_REPO"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Check tested commit and prepare release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          current=$(gh api "repos/$GH_REPO/git/ref/heads/master" --jq .object.sha)
+          if [ "$current" != "$TESTED_SHA" ]; then
+            echo "Skipping superseded commit"
+            exit 0
+          fi
+          version=$(python -c 'import json; print(json.load(open("custom_components/omron/manifest.json"))["version"])')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="v$version"
+          if gh release view "$tag" --repo "$GH_REPO" >/dev/null 2>&1; then
+            echo "Release already exists"
+            exit 0
+          fi
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          root = Path("custom_components/omron")
+          with ZipFile("omron.zip", "w", ZIP_DEFLATED) as archive:
+              for path in sorted(root.rglob("*")):
+                  if path.is_file() and "__pycache__" not in path.parts and path.suffix != ".pyc":
+                      archive.write(path, path.relative_to(root))
+          with ZipFile("omron.zip") as archive:
+              assert "manifest.json" in archive.namelist()
+              assert "__init__.py" in archive.namelist()
+              assert archive.testzip() is None
+          PY
+          gh release create "$tag" omron.zip --repo "$GH_REPO" --target "$TESTED_SHA" --title "$tag" --notes "Small bugfixes" --draft
+          gh release edit "$tag" --repo "$GH_REPO" --draft=false
