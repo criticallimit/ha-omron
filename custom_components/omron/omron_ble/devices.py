@@ -492,7 +492,7 @@ class DeviceConfig:
     @property
     def supports_stored_record_sync(self) -> bool:
         """Whether stored records can be synchronized reliably."""
-        if self.model == "HEM-7600T":
+        if resolve_profile_model_id(self.model) == "HEM-7600T":
             return True
         users = (self.index_pointer_layout or {}).get("users", [])
         return any(

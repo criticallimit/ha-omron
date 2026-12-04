@@ -953,7 +953,7 @@ class OmronBluetoothDeviceData(BluetoothData):
         # findings replace the failed attempt's instead of adding to them.
         self.pending_history = None
         self.history_updates = []
-        if self._device_config.model == "HEM-7600T":
+        if resolve_profile_model_id(self._device_config.model) == "HEM-7600T":
             try:
                 with trace.timed("history"):
                     records = await self._driver.get_all_records(session)

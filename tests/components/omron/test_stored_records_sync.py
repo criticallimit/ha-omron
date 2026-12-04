@@ -887,11 +887,12 @@ def test_unload_waits_for_a_poll_that_is_saving_the_position(monkeypatch):
     asyncio.run(scenario())
 
 
-def test_evolv_full_memory_scan_keeps_live_states_unchanged():
+@pytest.mark.parametrize("model", ["HEM-7600T", "HEM-7600T-E", "HEM-7600T-Z"])
+def test_evolv_full_memory_scan_keeps_live_states_unchanged(model):
     from custom_components.omron.omron_ble import OmronBluetoothDeviceData
 
-    data = OmronBluetoothDeviceData(device_model="HEM-7600T")
-    assert get_device_config("HEM-7600T").supports_stored_record_sync
+    data = OmronBluetoothDeviceData(device_model=model)
+    assert get_device_config(model).supports_stored_record_sync
     data.history_last_seq = {}
     records = [
         {"datetime": NOW, "sys": 120, "dia": 80, "bpm": 65},
