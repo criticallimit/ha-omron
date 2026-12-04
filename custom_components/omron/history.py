@@ -10,6 +10,9 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from collections import defaultdict
+from datetime import datetime, timezone
+from statistics import mean
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -154,7 +157,12 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
                     **event,
                 },
             )
+        # Re-import complete hourly groups rather than adding duplicate rows.
+        # The oldest hour may become incomplete as the cuff ring wraps.
         if current != previous:
+            _publish_evolv_statistics(
+                hass, entry, events, skip_oldest=bool(previous) and len(events) >= 100
+            )
             await store.async_save({"seen": sorted(current)})
         return
     for event in events:
@@ -187,3 +195,65 @@ async def async_publish_history(hass: HomeAssistant, entry: OmronConfigEntry) ->
             len(events),
             entry.entry_id,
         )
+
+
+def _publish_evolv_statistics(
+    hass: HomeAssistant,
+    entry: OmronConfigEntry,
+    events: list[dict[str, Any]],
+    *,
+    skip_oldest: bool,
+) -> None:
+    """Import hourly measured-value summaries into the native Recorder."""
+    if "recorder" not in hass.config.components:
+        return
+    from homeassistant.components.recorder.models import StatisticMeanType
+    from homeassistant.components.recorder.statistics import async_add_external_statistics
+
+    groups = defaultdict(list)
+    for event in events:
+        try:
+            stamp = datetime.fromisoformat(event["measured_at"])
+            if stamp.utcoffset() is None:
+                continue
+            hour = stamp.astimezone(timezone.utc).replace(
+                minute=0, second=0, microsecond=0
+            )
+        except (ValueError, TypeError, KeyError):
+            continue
+        groups[hour].append(event)
+
+    if skip_oldest and groups:
+        groups.pop(min(groups))
+    address = entry.runtime_data.address.replace(":", "").lower()
+    for field, name, unit, unit_class in (
+        ("sys", "systolic", "mmHg", "pressure"),
+        ("dia", "diastolic", "mmHg", "pressure"),
+        ("bpm", "pulse", "bpm", None),
+    ):
+        rows = []
+        for hour, records in sorted(groups.items()):
+            values = [
+                record[field]
+                for record in records
+                if isinstance(record.get(field), (int, float))
+            ]
+            if values:
+                rows.append(
+                    {"start": hour, "mean": mean(values),
+                     "min": min(values), "max": max(values)}
+                )
+        if rows:
+            async_add_external_statistics(
+                hass,
+                {
+                    "source": DOMAIN,
+                    "statistic_id": f"{DOMAIN}:{address}_{name}",
+                    "name": f"Omron {address} {name}",
+                    "unit_of_measurement": unit,
+                    "unit_class": unit_class,
+                    "mean_type": StatisticMeanType.ARITHMETIC,
+                    "has_sum": False,
+                },
+                rows,
+            )
