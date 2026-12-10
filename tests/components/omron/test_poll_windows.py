@@ -59,7 +59,9 @@ def test_window_timer_lifecycle():
     with (
         patch("custom_components.omron.poll_windows.dt_util.now", return_value=now),
         patch("custom_components.omron.poll_windows.async_track_time_change") as clock,
-        patch("custom_components.omron.poll_windows.async_track_time_interval") as timer,
+        patch(
+            "custom_components.omron.poll_windows.async_track_time_interval"
+        ) as timer,
     ):
         async_setup_poll_windows(hass, entry, 600)
         reconcile = clock.call_args.args[1]

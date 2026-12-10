@@ -496,3 +496,43 @@ async def test_user_aliases_step_reselect_model_checkbox_redirects_to_select_mod
     assert back_to_model["type"] is FlowResultType.FORM
     assert back_to_model["step_id"] == "select_model"
     assert _default(_field(back_to_model["data_schema"], CONF_SCAN_INTERVAL)) == 0
+
+
+async def test_options_flow_persists_poll_windows_and_interval(
+    hass: HomeAssistant, enable_bluetooth: None
+) -> None:
+    """Independent windows retain the existing interval and history option."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ADDRESS,
+        data={CONF_DEVICE_MODEL: "HEM-7155T"},
+    )
+    entry.add_to_hass(hass)
+    settings = {
+        CONF_SCAN_INTERVAL: 420,
+        "poll_windows_enabled": True,
+        "poll_morning_start": "06:15:00",
+        "poll_morning_end": "08:05:00",
+        "poll_evening_start": "17:45:00",
+        "poll_evening_end": "21:30:00",
+    }
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema = result["data_schema"]
+    assert all(key in {str(field) for field in schema.schema} for key in settings)
+    saved = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input=settings
+    )
+    assert saved["type"] is FlowResultType.CREATE_ENTRY
+    for key, value in settings.items():
+        assert saved["data"][key] == value
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    for key, value in settings.items():
+        assert _default(_field(result["data_schema"], key)) == value
+
+    saved = await hass.config_entries.options.async_configure(
+        result["flow_id"], user_input={**settings, CONF_SCAN_INTERVAL: 0}
+    )
+    assert saved["type"] is FlowResultType.CREATE_ENTRY
+    assert saved["data"][CONF_SCAN_INTERVAL] == 0
+    assert saved["data"]["poll_windows_enabled"] is True
