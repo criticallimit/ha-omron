@@ -52,6 +52,7 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
+    TimeSelector,
 )
 
 from .alias_migration import async_migrate_alias_unique_ids
@@ -68,6 +69,15 @@ from .const import (
     CONF_ASSIGNMENT_STRATEGY,
     CONF_BINDKEY,
     CONF_DEVICE_MODEL,
+    CONF_POLL_EVENING_END,
+    CONF_POLL_EVENING_START,
+    CONF_POLL_MORNING_END,
+    CONF_POLL_MORNING_START,
+    CONF_POLL_WINDOWS_ENABLED,
+    DEFAULT_POLL_EVENING_END,
+    DEFAULT_POLL_EVENING_START,
+    DEFAULT_POLL_MORNING_END,
+    DEFAULT_POLL_MORNING_START,
     CONF_SYNC_STORED_RECORDS,
     CONF_TRANSPORT_CREDENTIAL,
     CONF_USER_ALIASES,
@@ -182,6 +192,21 @@ def _options_init_schema(
             vol.Coerce(int), vol.Range(min=0, max=86400)
         ),
     }
+    # Existing entries retain all-day polling unless explicitly enabled.
+    current = {**entry.options, **(user_input or {})}
+    fields[
+        vol.Optional(
+            CONF_POLL_WINDOWS_ENABLED,
+            default=current.get(CONF_POLL_WINDOWS_ENABLED, False),
+        )
+    ] = bool
+    for key, default in (
+        (CONF_POLL_MORNING_START, DEFAULT_POLL_MORNING_START),
+        (CONF_POLL_MORNING_END, DEFAULT_POLL_MORNING_END),
+        (CONF_POLL_EVENING_START, DEFAULT_POLL_EVENING_START),
+        (CONF_POLL_EVENING_END, DEFAULT_POLL_EVENING_END),
+    ):
+        fields[vol.Optional(key, default=current.get(key, default))] = TimeSelector()
     if cfg.supports_stored_record_sync:
         sync_default = bool(
             user_input.get(CONF_SYNC_STORED_RECORDS, False)
@@ -921,6 +946,21 @@ class OmronOptionsFlowHandler(OptionsFlow):
                 )
             out: dict[str, Any] = {
                 CONF_SCAN_INTERVAL: user_input[CONF_SCAN_INTERVAL],
+                CONF_POLL_WINDOWS_ENABLED: user_input.get(
+                    CONF_POLL_WINDOWS_ENABLED, False
+                ),
+                CONF_POLL_MORNING_START: user_input.get(
+                    CONF_POLL_MORNING_START, DEFAULT_POLL_MORNING_START
+                ),
+                CONF_POLL_MORNING_END: user_input.get(
+                    CONF_POLL_MORNING_END, DEFAULT_POLL_MORNING_END
+                ),
+                CONF_POLL_EVENING_START: user_input.get(
+                    CONF_POLL_EVENING_START, DEFAULT_POLL_EVENING_START
+                ),
+                CONF_POLL_EVENING_END: user_input.get(
+                    CONF_POLL_EVENING_END, DEFAULT_POLL_EVENING_END
+                ),
             }
             if cfg.supports_stored_record_sync:
                 out[CONF_SYNC_STORED_RECORDS] = bool(

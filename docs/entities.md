@@ -8,6 +8,7 @@ Moved from the main README (detailed reference).
 - Whenever you take a measurement, the device stores it in its internal EEPROM memory.
 - As long as the device is in range, Home Assistant will periodically connect via Bluetooth (every 5 minutes by default) and download the latest unread records.
 - To turn scheduled polling off, set the **Update Interval** to `0` (in the integration's options, or on the model-selection step when adding the device). Nothing then connects on a timer; the **Refresh Data** button and the cuff's own transfer signal still fetch readings. Some cuffs never signal a transfer, so with `0` those update only when you press **Refresh Data**.
+- To limit scheduled polls to two daily windows, enable **Limit scheduled polling to daily time windows** in the integration options. Set independent morning and evening start and end times (Home Assistant local time), and the existing interval. Polling begins when a window opens or Home Assistant starts inside it, and stops when both windows are closed. Overlapping windows are treated as one; windows may cross midnight. Equal start/end disables that window. Manual refresh and device-triggered transfers remain independent. Setting the interval to 0 disables scheduled window polling. Existing configurations retain all-day polling unless enabled.
 - HA creates automatically updated sensor entities for:
   - **Systolic Blood Pressure (mmHg)**
   - **Diastolic Blood Pressure (mmHg)**

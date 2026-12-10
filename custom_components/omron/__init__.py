@@ -44,6 +44,7 @@ from homeassistant.helpers.update_coordinator import (
 from .const import (
     BLE_SESSION_TIMEOUT_SECONDS,
     CONF_DEVICE_MODEL,
+    CONF_POLL_WINDOWS_ENABLED,
     CONF_SYNC_STORED_RECORDS,
     CONF_TRANSPORT_CREDENTIAL,
     DOMAIN,
@@ -63,6 +64,7 @@ from .users import (
 from .util import aliases_dict_from_entry
 from .coordinator import OmronBluetoothProcessorCoordinator
 from .types import OmronConfigEntry
+from .poll_windows import async_setup_poll_windows
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -805,6 +807,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: OmronConfigEntry) -> boo
     scan_interval = entry.options.get(
         CONF_SCAN_INTERVAL, entry.data.get(CONF_SCAN_INTERVAL, 300)
     )
+    windowed_polling = entry.options.get(CONF_POLL_WINDOWS_ENABLED, False)
     # 0 turns scheduled polling off. Refresh Data and advertisement-triggered
     # polls still go through the coordinator, which does not need an interval.
     poll_coordinator = DataUpdateCoordinator[SensorUpdate](
@@ -813,7 +816,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: OmronConfigEntry) -> boo
         config_entry=entry,
         name=DOMAIN,
         update_method=partial(async_poll_data, hass, entry),
-        update_interval=timedelta(seconds=scan_interval) if scan_interval else None,
+        update_interval=(
+            timedelta(seconds=scan_interval)
+            if scan_interval and not windowed_polling
+            else None
+        ),
     )
 
     # Assigned before the first refresh and before advertisements start, so
@@ -846,13 +853,17 @@ async def async_setup_entry(hass: HomeAssistant, entry: OmronConfigEntry) -> boo
 
     # Start the first refresh after platform setup, but don't hold HA startup
     # open while a sleeping cuff or an unresponsive Bluetooth proxy times out.
-    _create_entry_background_task(
-        entry,
-        hass,
-        entry.runtime_data,
-        _run_initial_poll(entry.runtime_data, address),
-        f"{DOMAIN} {identifier} initial poll",
-    )
+    if windowed_polling:
+        if scan_interval:
+            async_setup_poll_windows(hass, entry, scan_interval)
+    else:
+        _create_entry_background_task(
+            entry,
+            hass,
+            entry.runtime_data,
+            _run_initial_poll(entry.runtime_data, address),
+            f"{DOMAIN} {identifier} initial poll",
+        )
 
     # Processors are registered, so restore has already landed. Push only a
     # cached advertisement. With no sighting, leave the restored on/off.
