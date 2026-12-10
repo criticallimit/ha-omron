@@ -199,7 +199,7 @@
     "step": {
       "init": {
         "title": "Omron Bluetooth",
-        "description": "Wie oft Home Assistant das Blutdruckmessgerät nach neuen Messungen abfragen soll (60–86400 Sekunden). Kleinere Werte verbrauchen mehr Batterie an der Manschette. Mit 0 ist die geplante Abfrage aus. Manschetten, die eine ausstehende Übertragung melden, werden weiterhin von selbst ausgelesen; die übrigen aktualisieren nur über die Schaltfläche „Daten aktualisieren“.\n\n**Profilplätze auf diesem Gerät:** {num_users}. Bei mehr als einem können Sie unten je Platz einen Anzeigenamen setzen (Vorgaben user1, user2, …). Das Umbenennen eines Platzes erzeugt neue Sensorentitäten für diesen Platz.",
+        "description": "Wie oft Home Assistant das Blutdruckmessgerät nach neuen Messungen abfragen soll (60–86400 Sekunden). Kleinere Werte verbrauchen mehr Batterie an der Manschette. Mit 0 ist die geplante Abfrage aus. Manschetten, die eine ausstehende Übertragung melden, werden weiterhin von selbst ausgelesen; die übrigen aktualisieren nur über die Schaltfläche „Daten aktualisieren“.\n\nOptional: Begrenzen Sie die Intervallabfragen auf zwei tägliche Zeitfenster. Gleiche Start- und Endzeit deaktivieren das jeweilige Zeitfenster. Manuelle Abrufe und vom Gerät gemeldete Übertragungen bleiben aktiv. Bei Intervall 0 sind auch die Zeitfenster deaktiviert.\n\n**Profilplätze auf diesem Gerät:** {num_users}. Bei mehr als einem können Sie unten je Platz einen Anzeigenamen setzen (Vorgaben user1, user2, …). Das Umbenennen eines Platzes erzeugt neue Sensorentitäten für diesen Platz.",
         "data": {
           "scan_interval": "Aktualisierungsintervall (Sekunden, 0 = aus)",
           "sync_stored_records": "Gespeicherte Messungen synchronisieren (EVOLV: gesamter Speicher)",
@@ -208,7 +208,12 @@
           "user_alias_3": "Name Benutzer 3",
           "user_alias_4": "Name Benutzer 4",
           "assignment_strategy": "Messungen zuordnen nach",
-          "weight_tolerance_pct": "Gewichtstoleranz (%)"
+          "weight_tolerance_pct": "Gewichtstoleranz (%)",
+          "poll_windows_enabled": "Abfragen auf tägliche Zeitfenster begrenzen",
+          "poll_morning_start": "Morgens von",
+          "poll_morning_end": "Morgens bis",
+          "poll_evening_start": "Abends von",
+          "poll_evening_end": "Abends bis"
         },
         "data_description": {
           "assignment_strategy": "Gewicht: der Nutzer, dessen übliches Gewicht am nächsten liegt. Regeln: die pro Nutzer festgelegten Zeitfenster und Wertebereiche. Eine Änderung verwirft die bisher gelernten Gewichte. Bearbeiten Sie nach der Änderung jeden Benutzer: Die Zuordnung nach Gewicht benötigt das übliche Gewicht, die Zuordnung nach Regeln die Regeln. Ein Benutzer ohne übliches Gewicht wird nach Gewicht nie zugeordnet.",

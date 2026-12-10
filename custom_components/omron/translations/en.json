@@ -199,7 +199,7 @@
     "step": {
       "init": {
         "title": "Omron Bluetooth",
-        "description": "How often Home Assistant should poll the blood pressure monitor for new readings (60–86400 seconds). Lower values use more battery on the cuff. Set 0 to turn scheduled polling off. Cuffs that signal a pending transfer are still read on their own; the others update only when you press Refresh Data.\n\n**Profile slots on this device:** {num_users}. When there is more than one, set a display name per slot below (defaults user1, user2, …). Renaming a slot creates new sensor entities for that slot.",
+        "description": "How often Home Assistant should poll the blood pressure monitor for new readings (60–86400 seconds). Lower values use more battery on the cuff. Set 0 to turn scheduled polling off. Cuffs that signal a pending transfer are still read on their own; the others update only when you press Refresh Data.\n\nOptionally limit interval polling to two daily time windows. Equal start and end disable that window. Manual refresh and device-triggered transfers still work. An interval of 0 also disables time-window polling.\n\n**Profile slots on this device:** {num_users}. When there is more than one, set a display name per slot below (defaults user1, user2, …). Renaming a slot creates new sensor entities for that slot.",
         "data": {
           "scan_interval": "Update Interval (seconds, 0 = off)",
           "sync_stored_records": "Synchronize stored measurements (EVOLV: entire memory)",
@@ -208,7 +208,12 @@
           "user_alias_3": "User 3 name",
           "user_alias_4": "User 4 name",
           "assignment_strategy": "Assign measurements by",
-          "weight_tolerance_pct": "Weight tolerance (%)"
+          "weight_tolerance_pct": "Weight tolerance (%)",
+          "poll_windows_enabled": "Limit scheduled polling to daily time windows",
+          "poll_morning_start": "Morning start",
+          "poll_morning_end": "Morning end",
+          "poll_evening_start": "Evening start",
+          "poll_evening_end": "Evening end"
         },
         "data_description": {
           "assignment_strategy": "Weight: the user whose usual weight is closest. Rules: the time windows and value ranges set per user. Changing this forgets the weights learned so far. After changing it, edit each user: assigning by weight needs their usual weight, assigning by rules needs their rules. A user without a usual weight is never assigned by weight.",

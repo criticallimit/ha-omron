@@ -14,6 +14,15 @@ CONF_USER_ALIASES: Final = "user_aliases"
 # Publish every measurement stored since the last poll (#234); off by default,
 # offered only for the profiles that support it.
 CONF_SYNC_STORED_RECORDS: Final = "sync_stored_records"
+CONF_POLL_WINDOWS_ENABLED: Final = "poll_windows_enabled"
+CONF_POLL_MORNING_START: Final = "poll_morning_start"
+DEFAULT_POLL_MORNING_START: Final = "06:00:00"
+CONF_POLL_MORNING_END: Final = "poll_morning_end"
+DEFAULT_POLL_MORNING_END: Final = "08:00:00"
+CONF_POLL_EVENING_START: Final = "poll_evening_start"
+DEFAULT_POLL_EVENING_START: Final = "18:00:00"
+CONF_POLL_EVENING_END: Final = "poll_evening_end"
+DEFAULT_POLL_EVENING_END: Final = "21:00:00"
 # Application-layer credential for profiles whose transport keeps its own
 # key (UnlockMode.SECURE_SESSION). Stored hex-encoded; only the entry that
 # established it can use it, so it never leaves this device's entry data.

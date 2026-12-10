@@ -11,7 +11,10 @@ import asyncio
 from datetime import timedelta
 from unittest.mock import patch
 
+import pytest
+
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import CONF_SCAN_INTERVAL
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -267,3 +270,67 @@ async def test_unload_cancels_a_forced_transfer_drain_waiting_on_the_lock(
     assert task.cancelled()
     assert runtime.pending_forced_transfer_task is None
     assert not runtime.background_tasks
+
+
+@pytest.mark.parametrize(
+    ("inside", "interval", "expected_poll"),
+    [(False, 600, False), (True, 600, True), (True, 0, False)],
+)
+async def test_windowed_entry_startup_and_manual_refresh(
+    hass: HomeAssistant,
+    enable_bluetooth: None,
+    inside: bool,
+    interval: int,
+    expected_poll: bool,
+) -> None:
+    """A loaded entry has no all-day coordinator timer in windowed mode."""
+    now = dt_util.now()
+    start = now + timedelta(hours=-1 if inside else 2)
+    end = now + timedelta(hours=1 if inside else 3)
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=ADDRESS,
+        data={CONF_DEVICE_MODEL: "HEM-7155T"},
+        options={
+            CONF_SCAN_INTERVAL: interval,
+            "poll_windows_enabled": True,
+            "poll_morning_start": start.strftime("%H:%M:%S"),
+            "poll_morning_end": end.strftime("%H:%M:%S"),
+            "poll_evening_start": "18:00:00",
+            "poll_evening_end": "18:00:00",
+        },
+    )
+    entry.add_to_hass(hass)
+    calls = 0
+    started = asyncio.Event()
+
+    async def record_poll(hass_arg, entry_arg):
+        nonlocal calls
+        calls += 1
+        started.set()
+        return entry_arg.runtime_data.device_data.seed_update()
+
+    with patch("custom_components.omron.async_poll_data", record_poll):
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        runtime = entry.runtime_data
+        assert runtime.poll_coordinator.update_interval is None
+        if expected_poll:
+            async with asyncio.timeout(5):
+                await started.wait()
+            assert calls == 1
+        else:
+            assert not started.is_set()
+            assert not runtime.background_tasks
+            entity_id = er.async_get(hass).async_get_entity_id(
+                "button", DOMAIN, runtime.entity_unique_id("refresh_data")
+            )
+            assert entity_id is not None
+            await hass.services.async_call(
+                "button", "press", {"entity_id": entity_id}, blocking=True
+            )
+            async with asyncio.timeout(5):
+                await started.wait()
+            assert calls == 1
+
+        await _unload(hass, entry)
